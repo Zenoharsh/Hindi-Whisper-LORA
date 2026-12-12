@@ -1,0 +1,5 @@
+whisper-small-hi-lora-nf4*/
+adapter-hi-nf4*/
+.ipynb_checkpoints/
+__pycache__/
+*.safetensors
