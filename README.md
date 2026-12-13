@@ -39,7 +39,7 @@ Whisper's `BasicTextNormalizer` removes Unicode combining marks. In Devanagari t
 
 ## Two Whisper-specific details
 
-- **Encoder LoRA needs a grad hook.** With gradient checkpointing, PEFT's `enable_input_require_grads` hooks the token embeddings, which only covers the decoder. Whisper's encoder takes audio features, so a forward hook on `model.model.encoder.conv1` marks its output as requiring grad; without it the encoder adapters never receive gradients.
+- **Use non-reentrant gradient checkpointing.** With the default reentrant checkpointing, two things break for Whisper. First, PEFT's `enable_input_require_grads` hooks only the token embeddings, so no checkpointed encoder layer sees an input that requires grad and the encoder adapters never train (a forward hook on `model.model.encoder.conv1` fixes that). Second, each decoder layer receives the encoder output as a keyword argument, which reentrant checkpointing does not detach, so the backward pass tries to run through the encoder graph once per decoder layer and crashes with "Trying to backward through the graph a second time". `gradient_checkpointing_kwargs={"use_reentrant": False}` fixes both.
 - **Clean memory numbers.** Each trained adapter is reloaded onto a fresh base before evaluation, so peak memory counts only inference, not optimizer state left over from training. A short warm-up generate runs before timing, so the first model evaluated is not charged for CUDA start-up.
 
 ## Reproduce
