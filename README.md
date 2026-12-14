@@ -46,7 +46,7 @@ Whisper's `BasicTextNormalizer` removes Unicode combining marks. In Devanagari t
 
 ## Reproduce
 
-Open `hindi_whisper_lora_4bit.ipynb` in Colab, choose a T4 GPU runtime, and Run all (about an hour for one seed). The notebook saves results, transcripts, adapters and per-epoch training checkpoints to `MyDrive/hindi-whisper-lora/`; after a Colab disconnect, Run all again and it skips finished steps and resumes training. Set `SEEDS = [42, 43, 44]` for the multi-seed table. Versions are pinned: `transformers==4.57.6`, `peft==0.17.1`, `datasets==3.6.0` (datasets 4.x changed audio decoding).
+On Kaggle (best for several seeds): import the notebook, set Accelerator to GPU T4 x2 and Internet on, then Save Version → Save & Run All; it runs in the background and results land in the Output tab. On Colab: choose a T4 GPU runtime and Run all (about an hour for one seed). The notebook saves results, transcripts, adapters and per-epoch training checkpoints to `MyDrive/hindi-whisper-lora/`; after a Colab disconnect, Run all again and it skips finished steps and resumes training. Set `SEEDS = [42, 43, 44]` for the multi-seed table. Versions are pinned: `transformers==4.57.6`, `peft==0.17.1`, `datasets==3.6.0` (datasets 4.x changed audio decoding).
 
 ## Limits
 
