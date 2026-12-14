@@ -1,6 +1,8 @@
 # Hindi Whisper: LoRA fine-tuning on a 4-bit base
 
-**Question:** can `whisper-small` quantised to 4-bit NF4 and fine-tuned with LoRA on a small Hindi dataset beat the full-precision zero-shot model, while using much less GPU memory?
+**Question:** can `whisper-small` quantised to 4-bit NF4 and fine-tuned with LoRA on a small Hindi dataset beat the full-precision zero-shot model, while training within a small GPU memory budget?
+
+**Answer (one seed):** yes on accuracy, WER 66.22% → 28.69% with 3.09 GB peak training memory, and the adapter transfers to fp16. But 4-bit does not lower peak inference memory or speed up decoding at this model size.
 
 This applies the idea from my VLM paper (4-bit Mixture-of-LoRA-experts distillation of Qwen2-VL-2B, IEEE IITCEE 2027) to speech: a low-memory base plus a small adapter, trained on little data.
 
@@ -17,21 +19,21 @@ This applies the idea from my VLM paper (4-bit Mixture-of-LoRA-experts distillat
 
 ## Results
 
-<!-- Paste the summary table printed by section 7 of the notebook. Real numbers only. -->
+FLEURS Hindi test set (418 utterances), one seed (42), single T4. Peak GPU memory and RTF are for batched decoding at batch size 16.
 
-_To be filled from the Colab run._
+| Model | WER % | CER % | Weights GB | Peak inference GPU GB | RTF |
+|---|---|---|---|---|---|
+| Zero-shot fp16 | 66.22 | 33.74 | 0.483 | 1.64 | 0.028 |
+| Zero-shot int8 | 67.22 | 34.14 | 0.286 | 1.45 | 0.128 |
+| Zero-shot NF4 | 73.32 | 40.70 | 0.186 | 2.41 | 0.044 |
+| **LoRA on NF4 (ours)** | **28.69** | **12.31** | **0.215** | 2.45 | 0.072 |
+| Same adapter on fp16 base | 29.47 | 12.72 | 0.512 | 1.68 | 0.053 |
 
-| Model | WER % | CER % | Peak GPU GB | RTF |
-|---|---|---|---|---|
-| Zero-shot fp16 | | | | |
-| Zero-shot int8 | | | | |
-| Zero-shot NF4 | | | | |
-| **LoRA on NF4 (ours)** | | | | |
-| Same adapter on fp16 base | | | | |
-
-Paired bootstrap over test utterances (zero-shot fp16 vs ours, 10,000 resamples): _to be filled_.
-
-Peak training memory on the NF4 base: _to be filled_.
+- **Accuracy:** LoRA on the 4-bit base cuts WER from 66.22% to 28.69% (−37.5 points) and CER from 33.74% to 12.31%. Paired bootstrap over test utterances (10,000 resamples): WER gain 37.53 points, 95% CI [33.78, 41.76], p < 0.0001.
+- **Transfer:** the adapter trained on NF4 works on an fp16 base with almost no loss (29.47% WER), so 4-bit training does not lock the adapter to the quantised weights.
+- **Training memory:** peak 3.09 GB during training on the NF4 base (38 minutes on a T4), so the fine-tune fits on a 4 GB GPU.
+- **Model size:** NF4 base plus adapter is 0.215 GB of weights against 0.483 GB for fp16 (−55%).
+- **What did not improve:** peak inference memory at batch 16 is *higher* for NF4 (2.45 vs 1.64 GB) and decoding is about 2.5x slower. At this model size the weights are a small part of inference memory, so activations and the decoder's key/value cache set the peak, and bitsandbytes 4-bit adds per-layer dequantisation overhead. The gain is in model size and training memory, not inference speed or peak.
 
 ## Why a custom Hindi normaliser
 
@@ -40,7 +42,7 @@ Whisper's `BasicTextNormalizer` removes Unicode combining marks. In Devanagari t
 ## Two Whisper-specific details
 
 - **Use non-reentrant gradient checkpointing.** With the default reentrant checkpointing, two things break for Whisper. First, PEFT's `enable_input_require_grads` hooks only the token embeddings, so no checkpointed encoder layer sees an input that requires grad and the encoder adapters never train (a forward hook on `model.model.encoder.conv1` fixes that). Second, each decoder layer receives the encoder output as a keyword argument, which reentrant checkpointing does not detach, so the backward pass tries to run through the encoder graph once per decoder layer and crashes with "Trying to backward through the graph a second time". `gradient_checkpointing_kwargs={"use_reentrant": False}` fixes both.
-- **Clean memory numbers.** Each trained adapter is reloaded onto a fresh base before evaluation, so peak memory counts only inference, not optimizer state left over from training. A short warm-up generate runs before timing, so the first model evaluated is not charged for CUDA start-up.
+- **Clean memory numbers.** Each trained adapter is reloaded onto a fresh base before evaluation, so peak memory counts only inference, not optimizer state left over from training. A short warm-up generate runs before timing, so the first model evaluated is not charged for CUDA start-up, and RTF counts GPU decode time only.
 
 ## Reproduce
 
@@ -48,10 +50,12 @@ Open `hindi_whisper_lora_4bit.ipynb` in Colab, choose a T4 GPU runtime, and Run 
 
 ## Limits
 
+- One seed so far; the bootstrap covers sampling of test utterances, not training variance. A 3-seed run is the next check.
+- Most of the WER gain is likely adaptation to FLEURS-style read Hindi (vocabulary, numerals, spelling conventions), not general Hindi ASR. Zero-shot WER here is high partly because the normaliser is strict about matras.
 - One small, clean read-speech test set. This says nothing yet about telephony audio (8 kHz, noisy) or Hindi-English code-mixing.
 - RTF is batched offline decoding (batch 16) on a T4, not streaming latency. LoRA rows use unmerged adapters.
-- bitsandbytes 4-bit saves memory but is not necessarily faster than fp16; speed would need a dedicated inference kernel or engine.
+- bitsandbytes 4-bit saves weight memory but not peak inference memory here, and it is slower than fp16; speed would need a dedicated inference kernel or engine.
 
 ## Next
 
-Evaluate on noisy, 8 kHz, code-mixed call audio, and compare against merging the adapter into an fp16 or int8 base for deployment.
+Run 3 seeds; evaluate on noisy, 8 kHz, code-mixed call audio; and for deployment, merge the adapter into an fp16 base (same WER, faster, lower peak) so 4-bit is used only where it helps, in training.
