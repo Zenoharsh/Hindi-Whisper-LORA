@@ -29,6 +29,14 @@ FLEURS Hindi test set (418 utterances), 3 seeds (42, 43, 44; mean ± std), singl
 | **LoRA on NF4 (ours)** | **28.71 ± 0.55** | **12.21 ± 1.03** | **0.21** | 2.45 | 0.062 |
 | Same adapter on fp16 base | 28.94 ± 0.30 | 12.29 ± 0.74 | 0.51 | 1.68 | 0.046 |
 
+Per seed (WER % / CER %):
+
+| Seed | LoRA on NF4 | Adapter on fp16 base |
+|---|---|---|
+| 42 | 28.39 / 12.04 | 28.92 / 12.28 |
+| 43 | 29.35 / 13.32 | 29.25 / 13.03 |
+| 44 | 28.39 / 11.28 | 28.65 / 11.55 |
+
 - **Accuracy:** LoRA on the 4-bit base cuts WER from 66.22% to 28.71 ± 0.55% (−37.5 points) and CER from 33.74% to 12.21%. The spread across seeds is tiny next to the gain. Paired bootstrap over test utterances on the seed-42 run (10,000 resamples): WER gain 37.53 points, 95% CI [33.78, 41.76], p < 0.0001.
 - **Transfer:** the adapter trained on NF4 works on an fp16 base with no meaningful loss (28.94 ± 0.30% WER), so 4-bit training does not lock the adapter to the quantised weights.
 - **Training memory:** peak 3.09 GB during training on the NF4 base (seed 42, about 38 minutes on a T4), so the fine-tune fits on a 4 GB GPU.
