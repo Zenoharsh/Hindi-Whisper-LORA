@@ -2,7 +2,7 @@
 
 **Question:** can `whisper-small` quantised to 4-bit NF4 and fine-tuned with LoRA on a small Hindi dataset beat the full-precision zero-shot model, while training within a small GPU memory budget?
 
-**Answer (one seed):** yes on accuracy, WER 66.22% → 28.69% with 3.09 GB peak training memory, and the adapter transfers to fp16. But 4-bit does not lower peak inference memory or speed up decoding at this model size.
+**Answer (3 seeds):** yes on accuracy, WER 66.22% → 28.71 ± 0.55% with about 3.1 GB peak training memory, and the adapter transfers to fp16. But 4-bit does not lower peak inference memory or speed up decoding at this model size.
 
 This applies the idea from my VLM paper (4-bit Mixture-of-LoRA-experts distillation of Qwen2-VL-2B, IEEE IITCEE 2027) to speech: a low-memory base plus a small adapter, trained on little data.
 
@@ -19,21 +19,22 @@ This applies the idea from my VLM paper (4-bit Mixture-of-LoRA-experts distillat
 
 ## Results
 
-FLEURS Hindi test set (418 utterances), one seed (42), single T4. Peak GPU memory and RTF are for batched decoding at batch size 16.
+FLEURS Hindi test set (418 utterances), 3 seeds (42, 43, 44; mean ± std), single T4 on Kaggle. Peak GPU memory and RTF are for batched decoding at batch size 16.
 
 | Model | WER % | CER % | Weights GB | Peak inference GPU GB | RTF |
 |---|---|---|---|---|---|
-| Zero-shot fp16 | 66.22 | 33.74 | 0.483 | 1.64 | 0.028 |
-| Zero-shot int8 | 67.22 | 34.14 | 0.286 | 1.45 | 0.128 |
-| Zero-shot NF4 | 73.32 | 40.70 | 0.186 | 2.41 | 0.044 |
-| **LoRA on NF4 (ours)** | **28.69** | **12.31** | **0.215** | 2.45 | 0.072 |
-| Same adapter on fp16 base | 29.47 | 12.72 | 0.512 | 1.68 | 0.053 |
+| Zero-shot fp16 | 66.22 | 33.74 | 0.48 | 1.64 | 0.024 |
+| Zero-shot int8 | 68.88 | 34.81 | 0.29 | 1.45 | 0.115 |
+| Zero-shot NF4 | 73.32 | 40.70 | 0.19 | 2.41 | 0.038 |
+| **LoRA on NF4 (ours)** | **28.71 ± 0.55** | **12.21 ± 1.03** | **0.21** | 2.45 | 0.062 |
+| Same adapter on fp16 base | 28.94 ± 0.30 | 12.29 ± 0.74 | 0.51 | 1.68 | 0.046 |
 
-- **Accuracy:** LoRA on the 4-bit base cuts WER from 66.22% to 28.69% (−37.5 points) and CER from 33.74% to 12.31%. Paired bootstrap over test utterances (10,000 resamples): WER gain 37.53 points, 95% CI [33.78, 41.76], p < 0.0001.
-- **Transfer:** the adapter trained on NF4 works on an fp16 base with almost no loss (29.47% WER), so 4-bit training does not lock the adapter to the quantised weights.
-- **Training memory:** peak 3.09 GB during training on the NF4 base (38 minutes on a T4), so the fine-tune fits on a 4 GB GPU.
-- **Model size:** NF4 base plus adapter is 0.215 GB of weights against 0.483 GB for fp16 (−55%).
-- **What did not improve:** peak inference memory at batch 16 is *higher* for NF4 (2.45 vs 1.64 GB) and decoding is about 2.5x slower. At this model size the weights are a small part of inference memory, so activations and the decoder's key/value cache set the peak, and bitsandbytes 4-bit adds per-layer dequantisation overhead. The gain is in model size and training memory, not inference speed or peak.
+- **Accuracy:** LoRA on the 4-bit base cuts WER from 66.22% to 28.71 ± 0.55% (−37.5 points) and CER from 33.74% to 12.21%. The spread across seeds is tiny next to the gain. Paired bootstrap over test utterances on the seed-42 run (10,000 resamples): WER gain 37.53 points, 95% CI [33.78, 41.76], p < 0.0001.
+- **Transfer:** the adapter trained on NF4 works on an fp16 base with no meaningful loss (28.94 ± 0.30% WER), so 4-bit training does not lock the adapter to the quantised weights.
+- **Training memory:** peak 3.09 GB during training on the NF4 base (seed 42, about 38 minutes on a T4), so the fine-tune fits on a 4 GB GPU.
+- **Model size:** NF4 base plus adapter is 0.21 GB of weights against 0.48 GB for fp16 (−55%).
+- **What did not improve:** peak inference memory at batch 16 is *higher* for NF4 (2.45 vs 1.64 GB) and decoding is about 2.6x slower. At this model size the weights are a small part of inference memory, so activations and the decoder's key/value cache set the peak, and bitsandbytes 4-bit adds per-layer dequantisation overhead. The gain is in model size and training memory, not inference speed or peak.
+- bitsandbytes int8 is not bit-for-bit reproducible across machines (67.22% WER on Colab, 68.88% on Kaggle); the fp16 and NF4 zero-shot rows matched exactly.
 
 ## Why a custom Hindi normaliser
 
@@ -50,7 +51,7 @@ On Kaggle (best for several seeds): import the notebook, set Accelerator to GPU 
 
 ## Limits
 
-- One seed so far; the bootstrap covers sampling of test utterances, not training variance. A 3-seed run is the next check.
+- Three seeds is a small sample of training variance; the bootstrap covers sampling of test utterances.
 - Most of the WER gain is likely adaptation to FLEURS-style read Hindi (vocabulary, numerals, spelling conventions), not general Hindi ASR. Zero-shot WER here is high partly because the normaliser is strict about matras.
 - One small, clean read-speech test set. This says nothing yet about telephony audio (8 kHz, noisy) or Hindi-English code-mixing.
 - RTF is batched offline decoding (batch 16) on a T4, not streaming latency. LoRA rows use unmerged adapters.
@@ -58,4 +59,4 @@ On Kaggle (best for several seeds): import the notebook, set Accelerator to GPU 
 
 ## Next
 
-Run 3 seeds; evaluate on noisy, 8 kHz, code-mixed call audio; and for deployment, merge the adapter into an fp16 base (same WER, faster, lower peak) so 4-bit is used only where it helps, in training.
+Evaluate on noisy, 8 kHz, code-mixed call audio; and for deployment, merge the adapter into an fp16 base (same WER, faster, lower peak) so 4-bit is used only where it helps, in training.
