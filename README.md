@@ -37,7 +37,7 @@ Per seed (WER % / CER %):
 | 43 | 29.35 / 13.32 | 29.25 / 13.03 |
 | 44 | 28.39 / 11.28 | 28.65 / 11.55 |
 
-- **Accuracy:** LoRA on the 4-bit base cuts WER from 66.22% to 28.71 ± 0.55% (−37.5 points) and CER from 33.74% to 12.21%. The spread across seeds is tiny next to the gain. Paired bootstrap over test utterances on the seed-42 run (10,000 resamples): WER gain 37.53 points, 95% CI [33.78, 41.76], p < 0.0001.
+- **Accuracy:** LoRA on the 4-bit base cuts WER from 66.22% to 28.71 ± 0.55% (−37.5 points) and CER from 33.74% to 12.21%. The spread across seeds is tiny next to the gain. Paired bootstrap over test utterances, with each utterance's errors averaged over the 3 seeds (10,000 resamples): WER gain 37.51 points, 95% CI [33.77, 41.75], p < 0.0001.
 - **Transfer:** the adapter trained on NF4 works on an fp16 base with no meaningful loss (28.94 ± 0.30% WER), so 4-bit training does not lock the adapter to the quantised weights.
 - **Training memory:** peak 3.09 GB during training on the NF4 base (seed 42, about 38 minutes on a T4), so the fine-tune fits on a 4 GB GPU.
 - **Model size:** NF4 base plus adapter is 0.21 GB of weights against 0.48 GB for fp16 (−55%).
